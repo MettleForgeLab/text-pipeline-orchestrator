@@ -274,5 +274,5 @@ This contract defines the interface between the kernel and all future lens imple
 
 
 
-The `datadiddler-lens-template` repository will formalize this structure for reuse.
+The `pipeline-stage-template` repository provides a reusable stage structure aligned with this contract.
 
