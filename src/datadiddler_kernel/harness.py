@@ -8,8 +8,7 @@ Runs module CLIs in fixed order; writes:
 - run_manifest.json
 - stage_status.ndjson
 - compiled/GroundedDatasetBlock.vN.json
-- render/, evidence/, thread_index.json
-- optional diff.json if --from-gdb provided
+- render/, thread_index.json
 
 No prose. Deterministic given inputs and explicit tool paths/configs.
 """
@@ -18,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -119,7 +119,7 @@ def main() -> int:
     # Stage 1: rake
     rake_out = work / "stage_rake"
     rake_out.mkdir(parents=True, exist_ok=True)
-    cmd = ["python", tools["rake"], "ingest",
+    cmd = [sys.executable, tools["rake"], "ingest",
            "--in", str(in_dir),
            "--out-dir", str(rake_out),
            "--project-id", args.project_id]
@@ -132,7 +132,7 @@ def main() -> int:
     # Stage 2: separator
     sep_out = work / "stage_separator"
     sep_out.mkdir(parents=True, exist_ok=True)
-    cmd = ["python", tools["separator"], "run",
+    cmd = [sys.executable, tools["separator"], "run",
            "--documents", str(rake_out / "documents.ndjson"),
            "--text", str(rake_out / "text_artifacts.ndjson"),
            "--config", str(Path(args.separator_config).resolve()),
@@ -146,7 +146,7 @@ def main() -> int:
     # Stage 3: tagger
     tag_out = work / "stage_tagger"
     tag_out.mkdir(parents=True, exist_ok=True)
-    cmd = ["python", tools["tagger"], "run",
+    cmd = [sys.executable, tools["tagger"], "run",
            "--triage", str(sep_out / "triage.ndjson"),
            "--documents", str(rake_out / "documents.ndjson"),
            "--text", str(rake_out / "text_artifacts.ndjson"),
@@ -178,7 +178,7 @@ def main() -> int:
     compiled.mkdir(parents=True, exist_ok=True)
     out_gdb = compiled / f"GroundedDatasetBlock.v{args.version}.json"
 
-    cmd = ["python", tools["packager"],
+    cmd = [sys.executable, tools["packager"],
            "--in-dir", str(pkg_in),
            "--out", str(out_gdb),
            "--project-id", args.project_id,
@@ -194,18 +194,18 @@ def main() -> int:
     # Renderer
     render_out = work / "render"
     render_out.mkdir(parents=True, exist_ok=True)
-    cmd = ["python", tools["renderer"], "--in", str(out_gdb), "--out-dir", str(render_out), "--schema", str(schema)]
+    cmd = [sys.executable, tools["renderer"], "--in", str(out_gdb), "--out-dir", str(render_out), "--schema", str(schema)]
     rc, so, se = run_cmd(cmd)
     status_rows.append({"stage": "renderer", "rc": rc, "out_dir": str(render_out), "stdout": so, "stderr": se})
 
     # Indexer
     idx_out = work / "thread_index.json"
-    cmd = ["python", tools["indexer"], "--rendered-dir", str(render_out), "--out", str(idx_out)]
+    cmd = [sys.executable, tools["indexer"], "--rendered-dir", str(render_out), "--out", str(idx_out)]
     rc4, so4, se4 = run_cmd(cmd)
     status_rows.append({"stage": "indexer", "rc": rc4, "out_path": str(idx_out), "stdout": so4, "stderr": se4})
 
     write_ndjson(work / "stage_status.ndjson", status_rows)
-    return 0
+    return 2 if any(row["rc"] != 0 for row in status_rows) else 0
 
 
 if __name__ == "__main__":
